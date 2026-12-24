@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>8. Shared data: races, mutexes, inversion · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
+<title>8. Shared data · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
 <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
@@ -8,58 +8,79 @@
 </defs></svg>
 <main>
 <p class="sub" style="margin:0 0 4px">FreeRTOS, the Hard Way · 8 / 11</p>
-<h1>8. Shared data: races, mutexes, inversion <span class="sl">main/params.c:35</span></h1>
-<p class="lead">Preemption can stop a task between any two instructions. Shared data has to survive that.</p>
+<h1>8. Shared data <span class="sl">main/params.c:35</span></h1>
+<p class="lead">The scheduler can stop a task between any two machine instructions. If two tasks use the same variable, that gap is enough to lose data.</p>
 <nav id="nav"></nav>
 
 <section>
-<h2>Build it from first principles</h2>
+<h2>The idea: one line of C is several instructions</h2>
+<p><code>count++</code> looks like one step. On the ESP32-S3 it is three:</p>
+<div class="eq">l32i  a8, a9, 0    ; load  count into a register
+addi  a8, a8, 1    ; add   1
+s32i  a8, a9, 0    ; store it back</div>
+<p>A task can be stopped between the load and the store. If another task changes <code>count</code> in that gap, the first task later writes its stale value over the change. This is a <b>race condition</b>.</p>
+</section>
+
+<section>
+<h2>Break it: the lost update</h2>
 <div class="split"><div>
-<h3>count++ is three instructions</h3>
-<p>On the ESP32-S3 (Xtensa), <code>count++</code> on a global compiles to a load, an add and a store:</p>
-<div class="eq">l32i  a8, a9, 0     ; read count into a register
-addi  a8, a8, 1     ; add 1
-s32i  a8, a9, 0     ; write it back</div>
-<p>An interrupt, and so a task switch, can happen between any two of them. If another task changes <code>count</code> in that gap, its change is overwritten: a <b>race condition</b>.</p>
-<h3>Critical section</h3>
-<p>The fix is to make the three steps indivisible for other tasks: a <b>critical section</b>. A <b>mutex</b> (mutual exclusion lock) does that between tasks: take it before, give it after; a task that finds it taken blocks until it is free.</p>
+<p>Two tasks each add 1 to <code>count</code>, which starts at 0. Task B has the higher priority.</p>
+<p><b>No protection.</b> B wakes between A's load and A's store. Both tasks read 0. Both write 1. One increment is lost.</p>
+<p>Switch the protection to <b>Mutex</b> and play again: B has to wait until A is finished.</p>
+<div class="legend" aria-label="Timeline colours"><span><i style="background:#343a40"></i>running</span><span><i style="background:#e4e1da"></i>waiting, not running</span><span><i style="background:#e8590c"></i>problem</span><span><i style="background:#2f9e44"></i>good</span></div>
+</div><div><div id="tl-race"></div></div></div>
+</section>
+
+<section>
+<h2>The fix: a mutex</h2>
+<div class="split"><div>
 <pre>SemaphoreHandle_t lock = xSemaphoreCreateMutex();
 
-xSemaphoreTake(lock, portMAX_DELAY);
-count++;               // keep this as short as possible
-xSemaphoreGive(lock);</pre>
+xSemaphoreTake(lock, portMAX_DELAY);  /* take the lock; sleep if it is taken */
+count++;                              /* keep this short */
+xSemaphoreGive(lock);                 /* release it */</pre>
 </div><div>
-<div id="tl-race"></div>
+<p>A <b>mutex</b> is a lock. Only the task that holds it may touch the data. A second task that tries to take it sleeps until the lock is free.</p>
+<p>Keep the locked part as short as possible: everything inside it delays every other task that needs the lock.</p>
 </div></div>
 </section>
 
 <section>
-<h2>Break it: priority inversion</h2>
+<h2>Break it again: priority inversion</h2>
 <div class="split"><div>
-<p>A lock brings a new problem. Low takes the lock; High needs it and blocks. Then Medium, which never touches the lock, wakes and preempts Low. High now waits for Medium, a task less urgent than itself, for as long as Medium runs.</p>
-<p>A FreeRTOS <b>mutex</b> fixes this with <b>priority inheritance</b>: while High waits, Low temporarily runs at High's priority, so Medium cannot preempt it. A <b>binary semaphore</b> has no owner, so it cannot do this: never use one as a lock.</p>
-<div class="legend" aria-label="Timeline colours"><span><i style="background:#343a40"></i>running</span><span><i style="background:#e4e1da"></i>ready or blocked, not running</span><span><i style="background:#e8590c"></i>problem: blocked too long, lost, late</span><span><i style="background:#2f9e44"></i>done / on time</span></div>
+<p>A lock brings a new problem. Three tasks: High (3), Medium (2) and Low (1).</p>
+<ol>
+<li>Low takes the lock.</li>
+<li>High needs the lock, so High sleeps.</li>
+<li>Medium wakes up. It does not need the lock, but it is more urgent than Low, so it runs.</li>
+<li>High now waits for Medium, a less urgent task.</li>
+</ol>
+<p>A FreeRTOS mutex fixes this with <b>priority inheritance</b>. While High waits, Low runs at High's priority, so Medium cannot take the CPU from it.</p>
+<p>A <b>binary semaphore</b> has no owner, so it cannot do this. Never use a binary semaphore as a lock. Switch the lock type and compare.</p>
+<div class="legend" aria-label="Timeline colours"><span><i style="background:#343a40"></i>running</span><span><i style="background:#e4e1da"></i>waiting, not running</span><span><i style="background:#e8590c"></i>problem</span><span><i style="background:#2f9e44"></i>good</span></div>
 </div><div><div id="tl-inversion"></div></div></div>
 </section>
 
 <section>
-<h2>Why these values</h2>
-<div class="split"><div>
-<div class="why"><b>Why do the tuned gains need no lock?</b> <code>params</code> has one writer (the app, when you press INC/DEC) and one reader (motion). Each value is an aligned 32-bit <code>float</code>, and an aligned 32-bit store is a single instruction on the ESP32-S3: a reader sees either the old or the new value, never half of each. This holds only for independent values; a group that must change together would need a lock.</div>
+<h2>In micro_farr</h2>
+<p>The best fix is not to share at all. micro_farr uses no mutex of its own:</p>
+<div class="split even"><div>
+<div class="scroll"><table>
+<tr><th>Shared thing</th><th>How it stays safe</th></tr>
+<tr><td><b>The tuning gains</b> (<code>params.c</code>)</td><td>One writer, the app task, when you press INC or DEC. One reader, the motion task. Each value is an aligned 32-bit <code>float</code>, which the ESP32-S3 writes with a single instruction. A reader sees the old value or the new one, never half of each.</td></tr>
+<tr><td><b>The screen and the buttons</b></td><td>Only the app task calls their code. One owner, nothing to protect.</td></tr>
+<tr><td><b>The I2C bus</b></td><td>The sensor task and the app task share it. The ESP-IDF I2C master driver locks the bus during each transfer, so their transfers never mix.</td></tr>
+<tr><td><b>Everything else</b></td><td>Queues, mailboxes and event bits (pages 5 to 7). Tasks pass copies instead of sharing variables.</td></tr>
+</table></div>
 </div><div>
-<div class="why"><b>Why does the OLED need no lock?</b> Only the app task ever calls the OLED and button code. One owner means no sharing, so nothing to protect.</div>
-<div class="why"><b>And the I2C bus, shared by sensor and app?</b> The ESP-IDF I2C master driver serializes transactions on a bus with its own internal lock, so the ToF, IMU and OLED transfers never interleave.</div>
-</div></div>
-</section>
-
-<section>
-<div class="key"><b>To remember.</b> Best: don't share. Give each resource one owner task and send it messages. Otherwise use a mutex (not a binary semaphore), and hold it as briefly as possible.</div>
-<div class="anchor"><b>In micro_farr.</b> <code>main/app/ui.c</code>: OLED and buttons, app task only. <code>main/params.c:35</code>: the gains table, single writer, 32-bit values. <code>main/drivers/i2c_bus.c</code>: one bus shared through the ESP-IDF driver's lock.</div>
-<details><summary>Deep dive: Mars Pathfinder, deadlock, ISRs</summary>
-<p>In 1997 the Mars Pathfinder lander kept rebooting on Mars. A high-priority bus task waited on a mutex held by a low-priority task while medium-priority tasks ran: priority inversion. A watchdog saw the bus task miss its deadline and reset the system. The fix, uploaded from Earth, was to turn on priority inheritance for that mutex.</p>
-<p><b>Deadlock:</b> task A holds lock 1 and waits for lock 2 while task B holds lock 2 and waits for lock 1. Neither ever runs again. Rule: take locks in the same order everywhere.</p>
-<p>Never take a mutex inside an interrupt: an ISR cannot block.</p>
+<div class="anchor"><b>Where to look.</b> <code>main/params.c:35</code>: the gains table. <code>main/app/ui.c</code>: screen and buttons, app task only. <code>main/drivers/i2c_bus.c</code>: one bus for everything.</div>
+<div class="key"><b>To remember.</b> First choice: do not share. Give each resource one owner task, and send it messages. If you must share, use a mutex, and hold it for as short a time as possible.</div>
+<details><summary>Going further</summary>
+<p><b>Mars Pathfinder, 1997.</b> The lander kept restarting on Mars. A high-priority task waited for a lock held by a low-priority task, while medium-priority tasks ran: priority inversion. A watchdog saw the high-priority task miss its deadline and reset the system. The fix, sent from Earth, was to switch on priority inheritance for that lock.</p>
+<p><b>Deadlock.</b> Task A holds lock 1 and waits for lock 2. Task B holds lock 2 and waits for lock 1. Neither ever runs again. Rule: take locks in the same order everywhere.</p>
+<p><b>Interrupts.</b> Never take a mutex in an interrupt. An interrupt cannot sleep.</p>
 </details>
+</div></div>
 </section>
 <div class="pn" id="pn"></div>
 </main>
@@ -71,12 +92,12 @@ mount('tl-race', {
   predict: { q: 'Two tasks each run <code>count++</code> once, starting from 0, with no lock. What can <code>count</code> end at?',
     choices: [['2', '2 only'], ['1', '1 is possible']], whenText: '“None”', label: v => (v === '2' ? '2 only' : '1 is possible'),
     when: s => s.lock === 'none',
-    why: 'B wrote between A’s read and A’s write, so A wrote back a stale value.' } });
+    why: 'B wrote between A’s load and A’s store, so A wrote back a stale value.' } });
 mount('tl-inversion', {
   label: 'Priority inversion timeline', sim: s => SIM.inversion({ inherit: s.inherit === 'yes' }), init: { inherit: 'no' },
   toggles: [{ key: 'inherit', label: 'Lock type', options: [['no', 'binary semaphore'], ['yes', 'mutex (inheritance)']] }],
-  predict: { q: 'Low holds the lock for 5 ms of work. High needs it at 2 ms; Medium (no lock) wakes at 4 ms and runs 12 ms. With a binary semaphore, how long is High blocked?',
+  predict: { q: 'Low holds the lock for 5 ms. High needs it at 2 ms. Medium wakes at 4 ms and runs for 12 ms. With a binary semaphore, how long is High blocked?',
     choices: [['3', '3 ms'], ['5', '5 ms'], ['15', '15 ms']], whenText: '“binary semaphore”', label: v => v + ' ms',
     when: s => s.inherit === 'no',
-    why: 'Medium preempts Low, so High waits for Medium too. With a mutex, Low inherits priority 3 and High waits only 3 ms.' } });</script>
+    why: 'Medium takes the CPU from Low, so High waits for Medium too. With a mutex, Low runs at priority 3 and High waits only 3 ms.' } });</script>
 </body></html>

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>9. Dual core on the ESP32-S3 · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
+<title>9. Two cores · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
 <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
@@ -8,36 +8,37 @@
 </defs></svg>
 <main>
 <p class="sub" style="margin:0 0 4px">FreeRTOS, the Hard Way · 9 / 11</p>
-<h1>9. Dual core on the ESP32-S3 <span class="sl">main/app_config.h:40</span></h1>
-<p class="lead">Two cores run FreeRTOS at the same time. Tasks can now run truly in parallel.</p>
+<h1>9. Two cores <span class="sl">main/app_config.h:40</span></h1>
+<p class="lead">The ESP32-S3 has two cores. Each one runs its own scheduler, at the same time. You decide which task runs on which core.</p>
 <nav id="nav"></nav>
 
 <section>
-<h2>Build it from first principles</h2>
+<h2>The idea</h2>
 <div class="split"><div>
 <h3>Two schedulers, one memory</h3>
-<p>The ESP32-S3 has two cores sharing the same RAM. ESP-IDF FreeRTOS runs the scheduler on both (<b>SMP</b>, symmetric multiprocessing): each core picks the highest-priority ready task it is allowed to run.</p>
-<h3>Affinity</h3>
-<p>A task created with a core number is <b>pinned</b>: only that core runs it. With <code>tskNO_AFFINITY</code> either core may. Pinning gives predictable timing: you know exactly which tasks compete on a core.</p>
-<h3>Why interrupts-off is no longer enough</h3>
-<p>On one core, turning interrupts off stops every other task. On two cores, the other core keeps running. A critical section therefore also needs a <b>spinlock</b>: a flag set with an atomic compare-and-set instruction, which the other core spins on until it is released.</p>
+<p>Each core picks the Ready task with the highest priority that it is allowed to run. The four rules of page 3 hold on each core. But both cores use the same RAM. Two tasks on two cores can touch the same data at the same instant.</p>
+<h3>Pinning: choosing a core</h3>
+<p><code>xTaskCreatePinnedToCore()</code> takes a core number. The task is <b>pinned</b>: only that core runs it. With <code>tskNO_AFFINITY</code> instead, either core may run it.</p>
+<p>Pinning makes the timing predictable. You know exactly which tasks compete for a core.</p>
+<h3>Switching interrupts off is no longer enough</h3>
+<p>On one core, switching interrupts off stops every other task: no tick, no switch. On two cores, the other core keeps running. A <b>critical section</b> that both cores respect also needs a <b>spinlock</b>: a flag that the other core waits on, in a loop.</p>
 <pre>static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 
-portENTER_CRITICAL(&amp;mux);  // interrupts off here, other core spins
-shared_counter++;          // a few instructions only
+portENTER_CRITICAL(&amp;mux);   /* this core: interrupts off. Other core: waits */
+shared_counter++;           /* a few instructions, no more */
 portEXIT_CRITICAL(&amp;mux);</pre>
 </div><div><figure>
 <svg viewBox="0 0 680 250" role="img" aria-label="micro_farr tasks on the two cores">
   <g font-size="12.5">
     <rect x="20" y="10" width="300" height="180" rx="10" fill="#fff" stroke="#111" stroke-width="1.5"/>
     <text x="170" y="32" text-anchor="middle" font-weight="700">Core 0: slow work</text>
-    <rect x="45" y="48" width="250" height="34" rx="6" fill="#f4f2ee" stroke="#111"/><text x="170" y="70" text-anchor="middle">app · prio 3 · FSM, OLED, buttons, NVS</text>
+    <rect x="45" y="48" width="250" height="34" rx="6" fill="#f4f2ee" stroke="#111"/><text x="170" y="70" text-anchor="middle">app · prio 3 · menu, screen, buttons, flash</text>
     <rect x="45" y="92" width="250" height="34" rx="6" fill="#fff" stroke="#4a5058" stroke-dasharray="4 3"/><text x="170" y="114" text-anchor="middle" fill="#4a5058">main · runs app_main(), then ends</text>
     <rect x="45" y="136" width="250" height="34" rx="6" fill="#fff" stroke="#4a5058"/><text x="170" y="158" text-anchor="middle" fill="#4a5058">IDLE0 · prio 0</text>
 
     <rect x="360" y="10" width="300" height="180" rx="10" fill="#fff" stroke="#2f9e44" stroke-width="2"/>
     <text x="510" y="32" text-anchor="middle" font-weight="700" fill="#2f9e44">Core 1: control loop</text>
-    <rect x="385" y="48" width="250" height="34" rx="6" fill="#f4f2ee" stroke="#111"/><text x="510" y="70" text-anchor="middle">motion · prio 10 · per sample</text>
+    <rect x="385" y="48" width="250" height="34" rx="6" fill="#f4f2ee" stroke="#111"/><text x="510" y="70" text-anchor="middle">motion · prio 10 · once per sample</text>
     <rect x="385" y="92" width="250" height="34" rx="6" fill="#f4f2ee" stroke="#111"/><text x="510" y="114" text-anchor="middle">sensor · prio 9 · 100 Hz</text>
     <rect x="385" y="136" width="250" height="34" rx="6" fill="#fff" stroke="#4a5058"/><text x="510" y="158" text-anchor="middle" fill="#4a5058">IDLE1 · prio 0</text>
 
@@ -45,27 +46,48 @@ portEXIT_CRITICAL(&amp;mux);</pre>
     <text x="340" y="228" text-anchor="middle">shared by both cores: RAM · I2C bus · flash and its cache</text>
   </g>
 </svg>
-<figcaption>Everything time-critical is pinned to core 1, so nothing slow can ever run in front of it. The orange band is where the two cores can still disturb each other.</figcaption>
+<figcaption>micro_farr: the control loop has core 1 to itself. Everything slow is on core 0. The orange band is what the two cores still share.</figcaption>
 </figure></div></div>
 </section>
 
 <section>
-<h2>Why these values</h2>
-<div class="split"><div>
-<div class="why"><b>Why sensor and motion on core 1?</b> They form the control loop: sample, then control step, every 10 ms. On their own core, nothing slow (OLED, planning, flash) can ever be ready in front of them, so their timing depends only on each other.</div>
-<div class="why"><b>Why the app on core 0?</b> <code>app_main()</code> already runs there (<code>CONFIG_ESP_MAIN_TASK_AFFINITY_CPU0</code>), and Wi-Fi/Bluetooth would too if used. Slow, human-speed work belongs together.</div>
-</div><div>
-<div class="why"><b>Why save the maze only at the goal?</b> Writing flash disables the flash cache, which pauses code running from flash on <b>both</b> cores for the length of the write. At the goal the robot is stopped, so a pause of the control loop costs nothing.</div>
-<div class="why"><b>Why keep spinlock sections tiny?</b> While one core holds the lock, the other core may be spinning, doing no work at all, with its interrupts off.</div>
-</div></div>
+<h2>Break it: writing to flash while the robot drives</h2>
+<p>Flash memory cannot be read while it is being written. The program itself runs from flash through a cache. So one flash write pauses every task whose code is in flash, <b>on both cores</b>.</p>
+<p>Saving the maze writes to flash. If the firmware saved each new wall while the robot was moving, the control loop would stop for the length of every write.</p>
+<div class="cols">
+<div><div class="ct">Wrong: save while moving</div>
+<pre>on_new_wall(&amp;maze);
+maze_store_save(&amp;maze);   /* flash write: both cores
+                              pause while the motors run */</pre>
+</div>
+<div><div class="ct">Right, as in micro_farr: save once, at the goal</div>
+<pre>on_new_wall(&amp;maze);        /* RAM only, while moving */
+...
+maze_store_save(&amp;maze);   /* the robot is stopped: the
+                              pause costs nothing */</pre>
+</div>
+</div>
+<p>The rule: do slow, blocking work at a moment when a pause does no harm.</p>
 </section>
 
 <section>
-<div class="key"><b>To remember.</b> Pin time-critical work to one core and keep slow work on the other. On two cores, a critical section needs a spinlock (<code>portMUX_TYPE</code>), and parallel access is real, not just interleaved.</div>
-<div class="anchor"><b>In micro_farr.</b> <code>main/app_config.h:40-46</code>: sensor and motion on core 1, app on core 0. <code>main/app/state_explore.c:282</code>: <code>maze_store_save()</code> only after the goal is reached.</div>
-<details><summary>Deep dive: what pinning does not protect</summary>
-<p>Pinning separates CPU time, not data. The motion task (core 1) and the app (core 0) can peek the snapshot mailbox at the same instant. That is safe only because a FreeRTOS queue protects itself with its own spinlock.</p>
+<h2>In micro_farr</h2>
+<div class="split even"><div>
+<div class="scroll"><table>
+<tr><th>Value</th><th>Why</th></tr>
+<tr><td><b>sensor and motion on core 1</b></td><td>They are the control loop: a sample, then a control step, every 10 ms. Alone on their core, nothing slow can ever run in front of them. Their timing depends only on each other.</td></tr>
+<tr><td><b>app on core 0</b></td><td><code>app_main()</code> already runs there. The screen, the buttons, the path planning and the flash are slow, human-speed work. They belong together.</td></tr>
+<tr><td><b>The maze is saved only at the goal</b></td><td>A flash write pauses code on both cores. At the goal the robot is stopped, so the pause costs nothing.</td></tr>
+<tr><td><b>The tasks still share data</b></td><td>Pinning separates CPU time, not data. The motion task (core 1) and the app task (core 0) can peek the sensor mailbox at the same instant. That is safe because a FreeRTOS queue protects itself with its own spinlock.</td></tr>
+</table></div>
+</div><div>
+<div class="anchor"><b>Where to look.</b> <code>main/app_config.h:39-48</code>: the cores, priorities and stacks of the three tasks. <code>main/app/state_explore.c:282</code>: <code>maze_store_save()</code> only after the goal is reached.</div>
+<div class="key"><b>To remember.</b> Put the time-critical tasks on one core and everything slow on the other. Write to flash only when a pause does no harm.</div>
+<details><summary>Going further</summary>
+<p><b>Keep spinlock sections tiny.</b> While one core holds the lock, the other core may be waiting in a loop with its interrupts off, doing no useful work.</p>
+<p><b>When do you need one yourself?</b> Almost never in application code. Queues, mailboxes and event groups already use one internally. Use <code>portENTER_CRITICAL</code> for a variable shared between a task and an interrupt routine, or for a few instructions that both cores run.</p>
 </details>
+</div></div>
 </section>
 <div class="pn" id="pn"></div>
 </main>

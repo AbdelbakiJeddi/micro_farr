@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>3. Scheduler: priorities and preemption · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
+<title>3. Scheduler · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
 <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
@@ -8,24 +8,23 @@
 </defs></svg>
 <main>
 <p class="sub" style="margin:0 0 4px">FreeRTOS, the Hard Way · 3 / 11</p>
-<h1>3. Scheduler: priorities and preemption <span class="sl">main/app_config.h:42</span></h1>
-<p class="lead">Several tasks are ready, one CPU is free. Four rules decide who runs.</p>
+<h1>3. The scheduler <span class="sl">main/app_config.h:42</span></h1>
+<p class="lead">Several tasks want the CPU. The scheduler is the part of the RTOS that decides which task runs next. Four rules cover almost everything.</p>
 <nav id="nav"></nav>
 
 <section>
-<h2>Build it from first principles</h2>
+<h2>The idea: four rules</h2>
 <div class="split"><div>
+<ol class="pts">
+<li>The <b>Ready</b> task with the highest priority runs.</li>
+<li>When a more urgent task becomes Ready, it runs <b>at once</b>. The task that was running is stopped: it is <b>preempted</b>.</li>
+<li>Tasks with the same priority take turns, one <b>tick</b> each. A tick is a regular interrupt; here it comes 1000 times a second.</li>
+<li>When no task is Ready, the <b>idle task</b> runs. It has priority 0.</li>
+</ol>
 <h3>When does the scheduler run?</h3>
-<p>The scheduler is kernel code that picks the next task. It runs at two kinds of moments: on every <b>tick</b> interrupt, and whenever a task blocks or makes another task ready (sending to a queue, setting a bit, giving a mutex).</p>
-<h3>How does it choose?</h3>
-<p>The kernel keeps one <b>ready list per priority</b>. Choosing is just "take the first task of the highest non-empty list", so it costs the same with 3 tasks or 30.</p>
-<h3>The four rules that follow</h3>
-<ul class="pts">
-<li>The highest-priority <b>Ready</b> task runs.</li>
-<li>A higher-priority task that becomes ready runs <b>at once</b>: preemption, no wait for the tick.</li>
-<li>Equal priorities take turns at every tick: <b>time slicing</b>.</li>
-<li>Nothing ready: the <b>idle task</b> (priority 0) runs.</li>
-</ul>
+<p>At every tick. And immediately whenever a task goes to sleep or wakes another task, for example by sending to a queue.</p>
+<h3>How does it pick so fast?</h3>
+<p>The kernel keeps one list of Ready tasks for each priority. Picking the next task means: take the first task in the highest list that is not empty. It takes the same time with 3 tasks or with 30.</p>
 </div><div><figure>
 <svg viewBox="0 0 690 230" role="img" aria-label="Ready lists by priority on core 1">
   <g font-size="12">
@@ -48,37 +47,43 @@
   <path d="M410,77 L365,86" fill="none" stroke="#111" stroke-dasharray="4 3" marker-end="url(#ah)"/>
   <text x="388" y="110" font-size="10.5" fill="#4a5058" text-anchor="middle">time</text><text x="388" y="122" font-size="10.5" fill="#4a5058" text-anchor="middle">up</text>
 </svg>
-<figcaption>One instant on core 1. Ready tasks sit in one list per priority; blocked tasks sit in a delayed list or in the wait list of a queue or event group. When the sensor's wake time comes, it moves to the prio 9 list.</figcaption>
+<figcaption>One moment on core 1. Each Ready task is in the list of its priority. Blocked tasks are in other lists: a delayed list, or the waiting list of a queue or an event group. When the wake-up time of the sensor task comes, it moves into the prio 9 list.</figcaption>
 </figure></div></div>
 </section>
 
 <section>
-<h2>Break it: starvation</h2>
+<h2>Break it: a task that never sleeps</h2>
 <div class="split"><div>
-<p>The first rule has a dark side: a high-priority task that never blocks keeps the CPU forever. Below, the control task (priority 3) waits for the next sample either by <b>blocking</b> or by <b>polling</b> a flag in a loop.</p>
-<p>Polling looks harmless. At priority 3 it means the sensor task (priority 2) never runs, so the flag is never set: the control task waits for itself. The idle task never runs either, and the ESP-IDF task watchdog resets the chip.</p>
-<div class="legend" aria-label="Timeline colours"><span><i style="background:#343a40"></i>running</span><span><i style="background:#e4e1da"></i>ready or blocked, not running</span><span><i style="background:#e8590c"></i>problem: blocked too long, lost, late</span><span><i style="background:#2f9e44"></i>done / on time</span></div>
+<p>Rule 1 has a dark side. A high-priority task that never blocks keeps the CPU forever.</p>
+<p>Here the control task (priority 3) needs each new sample from the sensor task (priority 2). It can wait for the sample in two ways:</p>
+<ul class="pts">
+<li><b>Blocking.</b> It sleeps until the sensor signals. While it sleeps, the sensor task runs.</li>
+<li><b>Polling.</b> It checks a flag in a tight loop: <code>while (!new_sample) {}</code>. It stays Running, so the sensor task never runs, so the flag is never set. The control task is waiting for something that it itself prevents.</li>
+</ul>
+<p>The idle task never runs either. After 5 s the ESP-IDF task watchdog restarts the chip.</p>
+<p class="small">The timeline uses small priority numbers. micro_farr has the same pair on one core: motion (10) waits for sensor (9). That is why motion blocks on the SENSOR_NEW bit instead of polling a flag (page 7).</p>
+<div class="legend" aria-label="Timeline colours"><span><i style="background:#343a40"></i>running</span><span><i style="background:#e4e1da"></i>waiting, not running</span><span><i style="background:#e8590c"></i>problem</span><span><i style="background:#2f9e44"></i>good, on time</span></div>
 </div><div><div id="tl-starve"></div></div></div>
 </section>
 
 <section>
-<h2>Why these values</h2>
-<div class="split"><div>
-<div class="why"><b>Why a 1000 Hz tick?</b> The tick is the unit of every timeout and delay. At 1000 Hz (<code>CONFIG_FREERTOS_HZ=1000</code>) the resolution is 1 ms, which the 10 ms sensor period and the 50 ms sensor-lost timeout need. The ESP-IDF default of 100 Hz would make <code>pdMS_TO_TICKS(5)</code> equal 0. The cost is 1000 short interrupts per second per core.</div>
-<div class="why"><b>Why a 5 s watchdog?</b> <code>CONFIG_ESP_TASK_WDT_TIMEOUT_S=5</code> watches both idle tasks. Long enough for slow blocking work such as the 2 s IMU calibration (1000 samples × 2 ms, with delays between them), short enough to catch a task stuck in a loop.</div>
+<h2>In micro_farr</h2>
+<div class="split even"><div>
+<div class="scroll"><table>
+<tr><th>Value</th><th>Why</th></tr>
+<tr><td><b>Tick: 1000 Hz</b><br><code>CONFIG_FREERTOS_HZ=1000</code></td><td>Every delay and every timeout is a whole number of ticks. At 1000 Hz a tick is 1 ms, fine enough for the 10 ms sample period and the 50 ms sensor-lost timeout. With the ESP-IDF default of 100 Hz, a 5 ms delay would become 0.</td></tr>
+<tr><td><b>Task watchdog: 5 s</b></td><td>It restarts the chip if an idle task does not run for 5 s. That is long enough for slow start-up work such as the 2 s IMU calibration, and short enough to catch a task stuck in a loop.</td></tr>
+<tr><td><b>motion (10) above sensor (9)</b></td><td>Both are on core 1. The sensor publishes a sample and signals. Because motion is more urgent, it starts at once, without waiting for the sensor task to reach its sleep.</td></tr>
+<tr><td><b>No two tasks share a priority</b></td><td>So rule 3, taking turns, never happens in this firmware.</td></tr>
+</table></div>
 </div><div>
-<div class="why"><b>Why motion 10 above sensor 9?</b> Both run on core 1. The sensor publishes a snapshot, then signals; because motion is higher, it starts its control step the instant the signal is set, without waiting for the sensor task to reach its delay.</div>
-<div class="why"><b>Does taskYIELD() fix polling?</b> No. It only gives the CPU to another ready task of the <b>same</b> priority; lower tasks still never run.</div>
-</div></div>
-</section>
-
-<section>
-<div class="key"><b>To remember.</b> A priority is a promise to block. The higher the priority, the shorter the work between two blocking calls must be.</div>
-<div class="anchor"><b>In micro_farr.</b> <code>main/app_config.h:42-47</code>: motion 10 &gt; sensor 9 on core 1, app 3 on core 0. Every task blocks in each loop pass: sensor in <code>vTaskDelayUntil</code>, motion on the sensor signal, app on button polls and move waits. <code>sdkconfig</code>: watchdog on both idle tasks, 5 s.</div>
-<details><summary>Deep dive: time slicing and the idle task</summary>
-<p>Time slicing only matters between tasks of equal priority. micro_farr gives every task its own priority, so it never time-slices.</p>
-<p>The idle task frees the memory of deleted tasks and feeds the task watchdog. Code that must run "when nothing else does" can hook into it, but must never block there.</p>
+<div class="anchor"><b>Where to look.</b> <code>main/app_config.h:39-48</code>: motion 10 and sensor 9 on core 1, app 3 on core 0. Every task blocks once per loop: sensor in <code>vTaskDelayUntil</code>, motion on the sensor signal, app on its delays and event waits (<code>main/app/ui.c:90,139</code>). The watchdog is set in <code>sdkconfig</code>, which ESP-IDF generates; by default it watches the idle task of each core.</div>
+<div class="key"><b>To remember.</b> The Ready task with the highest priority always runs. So a high priority is a promise: "I will block soon."</div>
+<details><summary>Going further</summary>
+<p><b>Does <code>taskYIELD()</code> help a task that polls?</b> No. It only hands the CPU to another task of the <b>same</b> priority. Less urgent tasks still never run.</p>
+<p><b>The idle task.</b> It runs when nothing else can. It frees the memory of deleted tasks, and it feeds the watchdog. Never block inside it.</p>
 </details>
+</div></div>
 </section>
 <div class="pn" id="pn"></div>
 </main>
@@ -86,9 +91,9 @@
 <script>nav('sched');
 mount('tl-starve', {
   label: 'Starvation timeline', sim: SIM.starve, init: { ctrl: 'busy' },
-  toggles: [{ key: 'ctrl', label: 'Control task waits by', options: [['busy', 'polling a flag'], ['block', 'blocking']] }],
-  predict: { q: 'The control task runs <code>while (!new_sample) {}</code> at priority 3. How many samples does the sensor task (priority 2) read in 40 ms?',
+  toggles: [{ key: 'ctrl', label: 'The control task waits by', options: [['busy', 'polling a flag'], ['block', 'blocking']] }],
+  predict: { q: 'The control task polls: <code>while (!new_sample) {}</code>. How many samples does the sensor task read in 40 ms?',
     choices: [['0', '0'], ['2', '2'], ['4', '4']], whenText: '“polling a flag”', label: v => v,
     when: s => s.ctrl === 'busy',
-    why: 'The sensor never runs, so the flag is never set. Switch to blocking: 4 samples, and the CPU is idle most of the time.' } });</script>
+    why: 'The sensor task never runs, so the flag is never set. Switch to blocking: 4 samples, and the CPU is idle most of the time.' } });</script>
 </body></html>

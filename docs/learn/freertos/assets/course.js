@@ -12,7 +12,7 @@ const PAGES = [
   ['shared', '08-shared-data.html', '8 · Shared data'],
   ['dual', '09-dual-core.html', '9 · Dual core'],
   ['design', '10-design.html', '10 · Design'],
-  ['synth', '11-synthesis.html', '11 · Synthesis'],
+  ['synth', '11-synthesis.html', '11 · Summary'],
 ];
 function nav(id) {
   const i = PAGES.findIndex(p => p[0] === id);
@@ -30,9 +30,9 @@ const notesOf = H => Array.from({ length: H }, () => []);
 
 const SIM = {};
 
-/* 1. super-loop vs RTOS: sensor 2 ms every 10 ms, control 1 ms after it, OLED 25 ms at 3 and 33 */
+/* 1. super-loop vs RTOS: sensor 2 ms every 10 ms, control 1 ms after it, OLED 23 ms at 3 and 33 */
 SIM.why = ({ sched, oled }) => {
-  const H = 60, P = 10, COST = 25, AT = [3, 33];
+  const H = 60, P = 10, COST = 23, AT = [3, 33];
   const run = Array(H).fill('idle'), nt = notesOf(H);
   if (sched === 'super') {
     let t = 0, next = AT[0];

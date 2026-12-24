@@ -9,97 +9,95 @@
 <main>
 <p class="sub" style="margin:0 0 4px">FreeRTOS, the Hard Way · 1 / 11</p>
 <h1>1. Why an RTOS <span class="sl">main/main.c:74</span></h1>
-<p class="lead">One slow job can make a fast job late. A scheduler fixes that by interrupting the slow job.</p>
+<p class="lead">A robot has slow jobs and fast jobs. This page shows why one big program loop cannot run both on time, and what an RTOS does instead.</p>
 <nav id="nav"></nav>
 
 <section>
-<h2>The problem</h2>
-<div class="split"><div>
-<p>A micromouse runs three kinds of jobs at very different speeds. Each job has a <b>period</b> (how often it must run), a <b>cost</b> (how long it takes) and a <b>deadline</b> (when it must be finished).</p>
-<p>The OLED is the trap: its cost is longer than the sensor period.</p>
-</div><div>
+<h2>The idea</h2>
+<p>A micromouse does three jobs. Each job has a <b>period</b> (how often it must run) and a <b>deadline</b> (how long it may take).</p>
 <div class="scroll"><table>
-<tr><th>Job</th><th>Period</th><th>Cost</th><th>Deadline</th></tr>
-<tr><td>Read sensors</td><td>10 ms</td><td>2 ms</td><td>before the next sample</td></tr>
-<tr><td>Control law → motors</td><td>every sample</td><td>1 ms</td><td>before the next sample</td></tr>
-<tr><td>Redraw the OLED</td><td>when needed</td><td>≈ 23 ms</td><td>a human glance (~100 ms)</td></tr>
+<tr><th>Job</th><th>How often</th><th>How long it takes</th><th>Must finish within</th></tr>
+<tr><td>Read the sensors</td><td>every 10 ms</td><td>2 ms</td><td>10 ms, before the next sample</td></tr>
+<tr><td>Compute the motor command</td><td>after each sample</td><td>1 ms</td><td>10 ms, before the next sample</td></tr>
+<tr><td>Redraw the OLED screen</td><td>now and then</td><td>23 ms</td><td>about 100 ms, a human glance</td></tr>
 </table></div>
-<p class="small">Costs are simplified round numbers for the lesson; the OLED cost is computed below.</p>
-</div></div>
+<p class="small">The first two durations are round numbers for the lesson. The 23 ms of the screen is calculated from the hardware, in the table near the end of this page.</p>
+<p>Look at the third row. Drawing the screen takes <b>23 ms</b>, but the motors need a new command <b>every 10 ms</b>. That is the whole problem.</p>
 </section>
 
 <section>
-<h2>Build it from first principles</h2>
+<h2>Without an RTOS: one big loop</h2>
 <div class="split"><div>
-<h3>Step 1: one CPU, one instruction at a time</h3>
-<p>A core executes one instruction stream. "Doing three jobs" means <b>interleaving</b> them: the only question is where you are allowed to switch.</p>
-<h3>Step 2: the super-loop switches only between jobs</h3>
-<p>A <code>while (1)</code> loop runs each job to the end, then the next. A new sample that arrives mid-OLED waits for the whole pass:</p>
-<div class="eq">worst reaction  R = C_sensor + C_control + C_oled
-                  = 2 + 1 + 25 = 28 ms   &gt;  10 ms deadline</div>
-<h3>Step 3: switch in the middle of a job</h3>
-<p>To react faster, the CPU must be able to stop the OLED code anywhere. A hardware interrupt can do that. The RTOS then saves the registers of the stopped job (its <b>context</b>) and loads another job's registers. That is <b>preemption</b>.</p>
-<h3>Step 4: every job needs its own stack</h3>
-<p>A stopped job still has local variables and return addresses in flight. They must stay intact until it resumes, so each job gets a private <b>stack</b>. Function + stack + saved context + priority = a <b>task</b>.</p>
-<h3>Step 5: the urgent job no longer depends on the slow one</h3>
-<div class="eq">R_control = C_control + switch time ≈ 1 ms + a few µs</div>
-<p>The OLED still takes 25 ms of CPU, but it now runs in the gaps.</p>
+<p>The simplest program is one endless loop. It runs each job to the end, then starts the next. This is called a <b>super-loop</b>.</p>
+<p>If a sensor sample is ready while the loop is drawing the screen, the sample waits. The motors get their command only after the screen is finished:</p>
+<div class="eq">waiting time = 2 + 1 + 23 = 26 ms     deadline = 10 ms</div>
+<p>To do better, the program must be able to <b>stop</b> the screen drawing in the middle. A loop cannot do that. It would have to cut every slow job into small pieces by hand.</p>
 </div><div>
-<div class="cols">
-<div><div class="ct">Super-loop</div>
-<pre>void app_main(void)
-{
-    while (1) {
-        read_sensors();      // 2 ms
-        control();           // 1 ms
-        if (oled_due())
-            <span class="hl">oled_draw();     // 25 ms</span>
-        wait_next_10ms();
-    }
-}</pre></div>
-<div><div class="ct">FreeRTOS tasks</div>
-<pre>void app_main(void)
-{
-  // fn, name, stack, arg, prio, handle
-  xTaskCreate(control_task, "ctrl",
-              4096, NULL, 3, NULL);
-  xTaskCreate(sensor_task, "sens",
-              4096, NULL, 2, NULL);
-  xTaskCreate(oled_task, "oled",
-              4096, NULL, 1, NULL);
-}</pre></div>
-</div>
+<div class="ct">Super-loop</div>
+<pre>while (1) {
+    read_sensors();   // 2 ms
+    control();        // 1 ms
+    if (screen_dirty)
+        <span class="hl">oled_draw();  // 23 ms: nothing else runs</span>
+    wait_10ms();
+}</pre>
 </div></div>
 </section>
 
 <section>
-<h2>Break it</h2>
+<h2>With an RTOS: every job is a task</h2>
 <div class="split"><div>
-<p>Same three jobs, 60 ms of CPU time, one cell per millisecond. The OLED wants a redraw at 3 ms and 33 ms.</p>
-<p>In the super-loop, each <code>oled_draw()</code> hides the next two samples. With tasks, the sample at 10 ms arrives while the OLED draws: the scheduler stops the OLED task, runs sensor and control, then lets the OLED finish later.</p>
-<div class="legend" aria-label="Timeline colours"><span><i style="background:#343a40"></i>running</span><span><i style="background:#e4e1da"></i>ready or blocked, not running</span><span><i style="background:#e8590c"></i>problem: blocked too long, lost, late</span><span><i style="background:#2f9e44"></i>done / on time</span></div>
+<p>An <b>RTOS</b> (real-time operating system) can stop any job at any point and start another one. Stopping a task like this is called <b>preemption</b>.</p>
+<p>To make that possible, each job gets three things of its own:</p>
+<ul class="pts">
+<li>a function with an endless loop inside it;</li>
+<li>its own <b>stack</b>, the memory that holds its local variables;</li>
+<li>a <b>priority</b>: a number, where higher means more urgent.</li>
+</ul>
+<p>A job with these three things is a <b>task</b>. Page 2 looks at tasks in detail.</p>
+<p>Now the sample that arrives at 10 ms interrupts the screen. The motors get their command about 1 ms later. The screen still needs its 23 ms of work, but it finishes them in the gaps.</p>
+</div><div>
+<div class="ct">FreeRTOS: three tasks</div>
+<pre>void app_main(void)
+{
+    //            function      name   stack  arg  priority
+    xTaskCreate(control_task, "ctrl", 4096, NULL, 3, NULL);
+    xTaskCreate(sensor_task,  "sens", 4096, NULL, 2, NULL);
+    xTaskCreate(oled_task,    "oled", 4096, NULL, 1, NULL);
+}</pre>
+<p class="small">This is the layout of the lesson: three tasks with small priority numbers. micro_farr also has three tasks, with priorities 10, 9 and 3, and the screen is drawn by the task with the lowest priority (page 10).</p>
+</div></div>
+</section>
+
+<section>
+<h2>Break it: a late motor command</h2>
+<div class="split"><div>
+<p>One cell is one millisecond, for 60 ms in total. The screen asks for a redraw at 3 ms and at 33 ms.</p>
+<p><b>Super-loop.</b> Each <code>oled_draw()</code> hides the next two samples, so their motor commands are late.</p>
+<p><b>RTOS.</b> Switch the program to RTOS and play again. The sample at 10 ms arrives while the screen is drawing. The RTOS stops the screen task, runs the sensor and the motor command, then lets the screen continue.</p>
+<div class="legend" aria-label="Timeline colours"><span><i style="background:#343a40"></i>running</span><span><i style="background:#e4e1da"></i>waiting, not running</span><span><i style="background:#e8590c"></i>problem</span><span><i style="background:#2f9e44"></i>good, on time</span></div>
 </div><div><div id="tl-why"></div></div></div>
 </section>
 
 <section>
-<h2>Why these values</h2>
-<div class="split"><div>
-<div class="why"><b>Why does the OLED take 23 ms?</b> A full frame is 128 × 64 pixels / 8 = 1024 bytes. On I2C every byte costs 9 clock bits (8 data + 1 acknowledge). At 400 kHz: 1024 × 9 / 400 000 = <b>23.04 ms</b>, before any protocol overhead. A faster bus would shrink it, not remove it.</div>
-<div class="why"><b>Why sample at 100 Hz?</b> At 450 mm/s the robot moves 4.5 mm per sample, fine enough for the wheel speed loops. Faster would load the I2C bus that also carries the IMU, three ToF sensors and the OLED.</div>
+<h2>In micro_farr</h2>
+<div class="split even"><div>
+<div class="scroll"><table>
+<tr><th>Value</th><th>Why</th></tr>
+<tr><td><b>One screen frame takes 23 ms</b></td><td>A frame is 128 × 64 pixels ÷ 8 = 1024 bytes. On I2C every byte takes 9 clock cycles. At 400 kHz: 1024 × 9 ÷ 400 000 = 23.04 ms, before any protocol overhead.</td></tr>
+<tr><td><b>The sensors are read 100 times a second</b></td><td>At 450 mm/s the robot moves 4.5 mm per sample. That is fine for the wheel speed loops. Reading faster would load the I2C bus, which the sensors share with the screen.</td></tr>
+<tr><td><b>The screen is redrawn at most 10 times a second</b><br><code>UI_REDRAW_MS = 100</code></td><td>One frame keeps the I2C bus for 23 ms. At 10 Hz that is 23 % of the bus time. At 20 Hz it would be 46 %, and the sensor reads would have to wait more often.</td></tr>
+<tr><td><b>The 10 ms deadline is real</b></td><td>Each new sample replaces the previous one. A motor command that runs late works on old data.</td></tr>
+</table></div>
 </div><div>
-<div class="why"><b>Why redraw only at 10 Hz?</b> One frame holds the shared I2C bus for 23 ms. At 10 Hz that is 23 % of the bus time; at 20 Hz it would be 46 %, and every ToF and IMU read would wait behind it more often.</div>
-<div class="why"><b>Is the 10 ms deadline real?</b> Yes: the next sample overwrites the previous one. A control step that runs late either uses stale data or is skipped.</div>
-</div></div>
-</section>
-
-<section>
-<div class="key"><b>To remember.</b> A super-loop reacts no faster than its longest job. An RTOS always runs the most urgent task that is ready, and preempts anything less urgent.</div>
-<div class="anchor"><b>In micro_farr.</b> <code>main/main.c:74-76</code> starts three tasks: sensor, motion, app. <code>main/app_config.h:39-48</code> holds their rates, cores, priorities and stacks. The OLED lives in the lowest-priority task, and <code>draw_status()</code> in <code>main/app/state_explore.c</code> throttles it to 10 Hz.</div>
-<details><summary>Deep dive: could a super-loop do this too?</summary>
-<p>Yes, by hand: cut <code>oled_draw()</code> into 8 page writes of 3 ms and send one per pass. That is <b>cooperative multitasking</b>: you must chop every slow job yourself, and one forgotten long call breaks the timing again.</p>
-<p>An RTOS chops for you. The price: one stack per task (RAM), a few microseconds per switch, and data shared between tasks that can be read half-updated (page 8).</p>
-<p>On ESP-IDF there is no bare super-loop anyway: <code>app_main()</code> already runs inside a FreeRTOS task called <code>main</code> (core 0, 3584-byte stack in this project's <code>sdkconfig</code>).</p>
+<div class="anchor"><b>Where to look.</b> <code>main/main.c:74-76</code> starts the three tasks: sensor, motion, app. <code>main/app_config.h:39-48</code> holds their rates, cores, priorities and stacks. The screen is drawn from the app task, the one with the lowest priority, and <code>draw_status()</code> in <code>main/app/state_explore.c:42</code> limits it to 10 Hz.</div>
+<div class="key"><b>To remember.</b> A big loop is as slow as its slowest job. An RTOS always runs the most urgent task, and it can interrupt any other task.</div>
+<details><summary>Going further</summary>
+<p><b>Could a plain loop do this too?</b> Yes, by hand: cut <code>oled_draw()</code> into 8 pieces of about 3 ms, one per screen page, and send one piece per loop pass. This is called <b>cooperative multitasking</b>. Its weakness: you must cut every slow job yourself, and one forgotten long call breaks the timing again.</p>
+<p><b>What does an RTOS cost?</b> One stack per task (RAM), a few microseconds per switch, and the risk of two tasks touching the same data (page 8).</p>
+<p><b>You are already using one.</b> On ESP-IDF, <code>app_main()</code> itself runs inside a FreeRTOS task called <code>main</code> (core 0, a 3584-byte stack by default).</p>
 </details>
+</div></div>
 </section>
 <div class="pn" id="pn"></div>
 </main>
@@ -108,10 +106,10 @@
 mount('tl-why', {
   label: 'CPU timeline, super-loop versus RTOS', sim: s => SIM.why({ sched: s.sched, oled: s.oled === 'on' }), init: { sched: 'super', oled: 'on' },
   toggles: [
-    { key: 'sched', label: 'Scheduler', options: [['super', 'Super-loop'], ['rtos', 'RTOS']] },
-    { key: 'oled', label: 'OLED redraw', options: [['on', 'On'], ['off', 'Off']] }],
-  predict: { q: 'Super-loop, OLED redraw on. Over 60 ms there are 6 control deadlines, one per 10 ms sample. How many are missed?',
-    choices: [['0', '0'], ['2', '2'], ['4', '4'], ['6', '6']], whenText: 'Super-loop and OLED on', label: v => v,
+    { key: 'sched', label: 'Program', options: [['super', 'Super-loop'], ['rtos', 'RTOS']] },
+    { key: 'oled', label: 'Screen redraw', options: [['on', 'On'], ['off', 'Off']] }],
+  predict: { q: 'Super-loop, screen redraw on. A motor command is due every 10 ms, so 6 are due in 60 ms. How many are late?',
+    choices: [['0', '0'], ['2', '2'], ['4', '4'], ['6', '6']], whenText: '“Super-loop” and “On”', label: v => v,
     when: s => s.sched === 'super' && s.oled === 'on',
-    why: 'Each 25 ms oled_draw() swallows the next two samples. Switch to RTOS: 0 missed.' } });</script>
+    why: 'Each 23 ms oled_draw() makes the next two commands late. Switch to RTOS: 0 late.' } });</script>
 </body></html>

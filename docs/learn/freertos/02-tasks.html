@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>2. Tasks: create, stack, states · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
+<title>2. Tasks · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
 <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
@@ -8,24 +8,30 @@
 </defs></svg>
 <main>
 <p class="sub" style="margin:0 0 4px">FreeRTOS, the Hard Way · 2 / 11</p>
-<h1>2. Tasks: create, stack, states <span class="sl">main/tasks/sensor_task.c:90</span></h1>
-<p class="lead">A task is a function that never returns, plus a private stack, a priority and a state.</p>
+<h1>2. Tasks <span class="sl">main/tasks/sensor_task.c:67</span></h1>
+<p class="lead">A task is a function that never returns, with its own stack and a priority. This page shows how the RTOS switches from one task to another, and what a task must do to let other tasks run.</p>
 <nav id="nav"></nav>
 
 <section>
-<h2>The problem</h2>
-<p>Page 1 said "each job gets its own stack and saved context". What does that look like in memory, and how does the RTOS know which task may run?</p>
-</section>
-
-<section>
-<h2>Build it from first principles</h2>
+<h2>The idea</h2>
 <div class="split"><div>
-<h3>The task control block</h3>
-<p>For every task the kernel keeps a small record, the <b>TCB</b>: priority, current state, name, the core it may run on, and the saved stack pointer. The TCB is how the scheduler sees a task.</p>
-<h3>The stack holds the paused task</h3>
-<p>While a task is not running, its registers sit at the top of its own stack. Only the stack pointer is stored in the TCB, so a switch is cheap: a few dozen registers pushed and popped.</p>
-<h3>Five steps per switch</h3>
-<p>① push the running task's registers, ② store its SP in its TCB, ③ choose the next task, ④ load that task's SP, ⑤ pop its registers. The CPU continues inside the other task as if it had never left.</p>
+<h3>What is a task?</h3>
+<p>Three things together:</p>
+<ul class="pts">
+<li>a function with an endless loop inside it, so it never returns;</li>
+<li>its own <b>stack</b>: the memory for its local variables;</li>
+<li>a <b>priority</b>: a number, where higher means more urgent.</li>
+</ul>
+<h3>How the RTOS switches tasks</h3>
+<p>Task A is running. The RTOS must run task B now. It does five things:</p>
+<ol class="pts">
+<li>It pushes A's registers onto A's stack.</li>
+<li>It stores A's stack pointer in a small record it keeps for A, the <b>TCB</b> (task control block).</li>
+<li>It chooses the next task: B.</li>
+<li>It loads B's stack pointer from B's TCB.</li>
+<li>It pops B's registers.</li>
+</ol>
+<p>B continues exactly where it stopped, as if nothing had happened. The whole switch takes a few microseconds.</p>
 </div><div><figure>
 <svg viewBox="0 0 700 250" role="img" aria-label="Context switch between two tasks">
   <g font-size="12.5">
@@ -52,21 +58,22 @@
     <text x="440" y="118" fill="#2f9e44">⑤ pop B's</text><text x="440" y="132" fill="#2f9e44">registers</text>
   </g>
 </svg>
-<figcaption>A context switch. The CPU's registers are pushed onto the stopped task's own stack, its stack pointer is stored in its TCB (task control block), and the next task's registers are popped from its stack. Each task resumes exactly where it stopped.</figcaption>
+<figcaption>A switch from task A to task B. A's registers are pushed onto A's own stack. B's registers are popped from B's stack.</figcaption>
 </figure></div></div>
 </section>
 
 <section>
-<h2>The four states</h2>
+<h2>The four states of a task</h2>
 <div class="split"><div>
-<p>The state field of the TCB answers "may this task run now?"</p>
-<ul class="pts">
-<li><b>Running</b>: on a core right now (one per core).</li>
-<li><b>Ready</b>: wants the CPU, waits for a higher-priority task to stop.</li>
-<li><b>Blocked</b>: waits for time, data or an event. Costs no CPU at all.</li>
-<li><b>Suspended</b>: paused by hand with <code>vTaskSuspend()</code>. Rarely needed.</li>
-</ul>
-<p>The key move is <b>Running → Blocked</b>. A task that never blocks never gives the CPU to anything below it.</p>
+<p>At any moment a task is in one of four states. The state answers one question: can this task run now?</p>
+<div class="scroll"><table>
+<tr><th>State</th><th>Meaning</th><th>Uses the CPU?</th></tr>
+<tr><td><b>Running</b></td><td>It is on a core right now. One task per core.</td><td>yes</td></tr>
+<tr><td><b>Ready</b></td><td>It could run, but a more urgent task is running.</td><td>no</td></tr>
+<tr><td><b>Blocked</b></td><td>It waits for a time, for data, or for an event.</td><td>no</td></tr>
+<tr><td><b>Suspended</b></td><td>It was paused by hand, with <code>vTaskSuspend()</code>. This is rare.</td><td>no</td></tr>
+</table></div>
+<p>The most important arrow in the picture is <b>Running → Blocked</b>. A task that never blocks never lets a less urgent task run. Page 3 shows what happens then.</p>
 </div><div><figure>
 <svg viewBox="0 0 720 260" role="img" aria-label="Task state machine">
   <g font-size="13">
@@ -84,8 +91,8 @@
     <path d="M280,40 L140,96" stroke="#4a5058" stroke-dasharray="5 4" marker-end="url(#ah)"/>
   </g>
   <g font-size="11.5" fill="#111">
-    <text x="324" y="101" text-anchor="middle">scheduler picks it (highest priority ready)</text>
-    <text x="324" y="148" text-anchor="middle">preempted by a higher priority, or taskYIELD()</text>
+    <text x="324" y="101" text-anchor="middle">the scheduler picks it</text>
+    <text x="324" y="148" text-anchor="middle">a more urgent task preempts it</text>
     <text x="510" y="188">vTaskDelay(), xQueueReceive(),</text>
     <text x="510" y="203">xSemaphoreTake(), wait bits…</text>
     <text x="40" y="200">data, event or</text>
@@ -94,44 +101,64 @@
     <text x="120" y="62" fill="#4a5058">vTaskResume()</text>
   </g>
 </svg>
-<figcaption>Only one task per core is <b>Running</b>. <b>Ready</b> tasks want the CPU. <b>Blocked</b> tasks wait for time or an event and cost no CPU at all. <b>Suspended</b> is a manual pause, rarely needed.</figcaption>
+<figcaption>Only one task per core is <b>Running</b>. A <b>Blocked</b> task uses no CPU at all.</figcaption>
 </figure></div></div>
 </section>
 
 <section>
-<h2>Minimal code</h2>
+<h2>The code: creating a task</h2>
 <div class="split"><div>
 <pre>static void sensor_task(void *arg)
 {
     TickType_t last_wake = xTaskGetTickCount();
-    while (1) {                          // never return
+    while (1) {                       // a task never returns
         read_and_publish();
-        vTaskDelayUntil(&amp;last_wake,
-                        pdMS_TO_TICKS(10));  // Blocked
+        vTaskDelayUntil(&amp;last_wake,   // sleep until the next 10 ms
+                        pdMS_TO_TICKS(10));
     }
 }
 
 xTaskCreatePinnedToCore(sensor_task, "sensor",
-                        4096,  // stack, BYTES on ESP-IDF
-                        NULL,  // argument
-                        9,     // priority, higher = more urgent
-                        NULL,  // handle (optional)
-                        1);    // core</pre>
+                        4096,   // stack size, in BYTES
+                        NULL,   // argument
+                        9,      // priority: higher = more urgent
+                        NULL,   // handle (not needed here)
+                        1);     // core</pre>
 </div><div>
-<div class="why"><b>Why 4096 bytes for sensor and motion?</b> A round size with margin over what their loops use. The real check is <code>uxTaskGetStackHighWaterMark(NULL)</code> after the worst case: it returns the smallest free space ever left.</div>
-<div class="why"><b>Why 8192 bytes for the app task?</b> The speed-run planner keeps its search arrays on the stack: 256 B of parents, 1024 B of directions, 512 B of BFS queue, 256 B of visited flags, about 2 KB, plus <code>snprintf</code> buffers for the OLED. The 787-byte maze is <code>static</code>, kept off every stack.</div>
-<div class="why"><b>Why priorities 10, 9 and 3, and not 24?</b> ESP-IDF allows 0–24. Its own service tasks sit high: the <code>esp_timer</code> task at 22, the inter-core IPC tasks at 24. Keeping application tasks well below lets those services preempt us when they must. Only the <b>order</b> of our priorities matters, not the gaps.</div>
+<p>Three of these numbers need your attention.</p>
+<div class="card"><h4>Stack: 4096 bytes</h4>Space for the task's local variables. Too small, and the task crashes. On ESP-IDF the size is in bytes.</div>
+<div class="card"><h4>Priority: 9</h4>From 0 to 24. Higher means more urgent. A task must reach a blocking call, like the delay here, in every pass of its loop.</div>
+<div class="card"><h4>Core: 1</h4>The task is pinned to core 1: only that core runs it. Page 9 explains why.</div>
 </div></div>
 </section>
 
 <section>
-<div class="key"><b>To remember.</b> A task = function + stack + TCB. It must reach a blocking call in every loop pass: blocking is what hands the CPU to everyone below it.</div>
-<div class="anchor"><b>In micro_farr.</b> <code>main/tasks/sensor_task.c:67-90</code>: the task loop and its creation, pinned to core 1. <code>main/app_config.h:44-48</code>: stacks 4096 / 4096 / 8192. <code>main/app/app_task.c:20</code> and <code>main/app/maze_store.c:29</code>: big objects kept <code>static</code>.</div>
-<details><summary>Deep dive: bytes, overflow, the end of a task</summary>
-<p><b>Bytes, not words.</b> Vanilla FreeRTOS counts stack depth in words of 4 bytes. ESP-IDF counts in bytes. Code copied from a FreeRTOS tutorial gets 4× less stack on ESP-IDF.</p>
-<p><b>Overflow.</b> ESP-IDF detects most overflows and panics with <code>A stack overflow in task … has been detected</code>. Silent corruption is still possible with large local arrays: measure the high-water mark.</p>
-<p><b>Never return.</b> Returning from a task function aborts the program on ESP-IDF. A task that has finished calls <code>vTaskDelete(NULL)</code>.</p>
+<h2>Break it: three ways to get a task wrong</h2>
+<div class="grid">
+<div class="card"><h4>The task returns</h4><p>A task function must never return. If it does, the program aborts. A task that has nothing left to do calls <code>vTaskDelete(NULL)</code>.</p></div>
+<div class="card"><h4>The stack is too small</h4><p>A big local array, such as <code>float buf[2000];</code>, can overflow the stack. ESP-IDF detects most overflows and restarts the chip with an error. To check a stack, call <code>uxTaskGetStackHighWaterMark(NULL)</code> after the worst case. It returns the smallest free space that stack has ever had.</p></div>
+<div class="card"><h4>The task never sleeps</h4><p>It waits in a tight loop instead of blocking. No less urgent task can run. Page 3 shows this failure on a timeline.</p></div>
+</div>
+</section>
+
+<section>
+<h2>In micro_farr</h2>
+<div class="split even"><div>
+<div class="scroll"><table>
+<tr><th>Value</th><th>Why</th></tr>
+<tr><td><b>sensor and motion stacks: 4096 bytes each</b></td><td>Their loops need little memory. What matters is the high-water mark after the worst case, not a bigger number.</td></tr>
+<tr><td><b>app stack: 8192 bytes</b></td><td>The speed-run planner keeps about 2 KB of search arrays on the stack (256 B + 1024 B + 512 B + 256 B), plus text buffers for the screen.</td></tr>
+<tr><td><b>The maze is a <code>static</code> variable</b> (787 bytes)</td><td>It lives outside every stack, so no task has to reserve room for it.</td></tr>
+<tr><td><b>Priorities 10, 9 and 3</b>, far below 24</td><td>ESP-IDF allows 0 to 24 and keeps the top of the range for its own system tasks (the timer task runs at 22). Only the order matters: motion &gt; sensor &gt; app.</td></tr>
+</table></div>
+</div><div>
+<div class="anchor"><b>Where to look.</b> <code>main/tasks/sensor_task.c:67-86</code>: the sensor task. <code>:88-93</code>: its creation, pinned to core 1. <code>main/app_config.h:39-48</code>: priorities, stacks and cores of the three tasks. <code>main/app/app_task.c:20</code> and <code>main/app/maze_store.c:29</code>: big objects kept <code>static</code>.</div>
+<div class="key"><b>To remember.</b> A task is a function that never returns, plus its own stack, plus a priority. A good task blocks in every pass of its loop.</div>
+<details><summary>Going further</summary>
+<p><b>Bytes, not words.</b> Other FreeRTOS ports count a stack in words of 4 bytes. ESP-IDF counts in bytes. Code copied from a FreeRTOS book gets 4× less stack than intended on ESP-IDF.</p>
+<p><b>Why the TCB is small.</b> It holds the priority, the state, the name, the core, and one saved stack pointer. Everything else a paused task needs is on that task's own stack. That is why a switch is cheap.</p>
 </details>
+</div></div>
 </section>
 <div class="pn" id="pn"></div>
 </main>

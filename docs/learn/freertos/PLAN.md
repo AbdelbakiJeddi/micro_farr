@@ -4,17 +4,22 @@ Built with course-maker v2. Local multi-page course: open `index.html`.
 
 | # | Page | Interactive | Anchor | Status |
 |---|---|---|---|---|
+Every page has the same four parts: the idea, break it, in micro_farr (a table of the real
+values with the reason for each), and to remember (plus a folded "Going further" box).
+
+| # | Page | Interactive | Anchor | Status |
+|---|---|---|---|---|
 | 1 | 01-why-rtos | super-loop vs RTOS | main/main.c:74 | done |
-| 2 | 02-tasks | — (context switch + states SVG) | sensor_task.c:90 | done |
+| 2 | 02-tasks | — (context switch + states SVG) | sensor_task.c:67 | done |
 | 3 | 03-scheduler | starvation | app_config.h:42 | done |
-| 4 | 04-timing | vTaskDelay drift | sensor_task.c:71 | done |
+| 4 | 04-timing | vTaskDelay drift | sensor_task.c:84 | done |
 | 5 | 05-queues | full queue | app_ipc.c:41 | done |
-| 6 | 06-mailbox | — | app_ipc.c:58 | done |
+| 6 | 06-mailbox | — (wrong / right code pair) | app_ipc.c:58 | done |
 | 7 | 07-events | stale bit | app_ipc.h:12 | done |
 | 8 | 08-shared-data | race, priority inversion | params.c:35 | done |
-| 9 | 09-dual-core | — | app_config.h:40 | done |
-| 10 | 10-design | — | docs/architecture.md | done |
-| 11 | 11-synthesis | — | — | done |
+| 9 | 09-dual-core | — (wrong / right code pair) | app_config.h:40 | done |
+| 10 | 10-design | — (rejected fourth task) | docs/architecture.md | done |
+| 11 | 11-synthesis | — | cheat sheet | done |
 
 ## Verified numbers (node / gcc / IDF source, 2026-11-25)
 - Simulations: super-loop 4/6 missed, RTOS 0; polling 0 samples, blocking 4; delay 5 passes, until 6;

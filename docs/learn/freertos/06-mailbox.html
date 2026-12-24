@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>6. Mailbox: the latest value · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
+<title>6. The mailbox · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
 <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
@@ -8,36 +8,41 @@
 </defs></svg>
 <main>
 <p class="sub" style="margin:0 0 4px">FreeRTOS, the Hard Way · 6 / 11</p>
-<h1>6. Mailbox: the latest value <span class="sl">main/app_ipc.c:58</span></h1>
-<p class="lead">Commands must all arrive; sensor state only needs to be fresh. Same queue, used differently.</p>
+<h1>6. The mailbox <span class="sl">main/app_ipc.c:58</span></h1>
+<p class="lead">Sometimes a reader wants only the newest value, not every value. A mailbox is a queue with one slot, which always holds the latest.</p>
 <nav id="nav"></nav>
 
 <section>
-<h2>Build it from first principles</h2>
+<h2>The idea</h2>
 <div class="split"><div>
 <h3>Two kinds of data</h3>
-<p>An <b>event</b> or command counts every time: skipping "stop" is a bug. A <b>state</b> only matters in its latest version: a reader that wants the robot's position does not want the position of 30 ms ago.</p>
+<div class="scroll"><table>
+<tr><th>Kind of data</th><th>Does every value matter?</th><th>Example</th><th>Use a</th></tr>
+<tr><td><b>Command</b> or <b>event</b></td><td>Yes. Skipping "stop" is a bug.</td><td>"drive 3 cells"</td><td>queue</td></tr>
+<tr><td><b>State</b></td><td>No. Only the latest matters.</td><td>"85 mm from the wall"</td><td>mailbox</td></tr>
+</table></div>
 <h3>What a queue does to state</h3>
-<p>Put 100 snapshots per second in a normal queue and the reader gets the oldest first, so it lags; if it reads slower than 100 Hz, the queue fills and the sensor blocks or drops new data.</p>
-<h3>The mailbox</h3>
-<p>Make the queue one slot long. The writer replaces the slot with <code>xQueueOverwrite</code> (never blocks); readers copy it with <code>xQueuePeek</code>, which does not remove it, so any number of tasks can read the same value.</p>
-<pre>QueueHandle_t snap_q = xQueueCreate(1, sizeof(sensor_snapshot_t));
-
-xQueueOverwrite(snap_q, &amp;snap);   // sensor task: replace
-xQueuePeek(snap_q, &amp;copy, 0);     // any reader: copy, keep</pre>
+<p>The sensor task produces 100 samples a second. In a normal queue the reader gets the oldest sample first, so it lags behind. And if the reader is slower than 100 times a second, the queue fills up.</p>
+<h3>The mailbox: a queue with one slot</h3>
+<p>Three changes turn a queue into a mailbox:</p>
+<ol>
+<li>Its length is 1.</li>
+<li>The writer uses <code>xQueueOverwrite</code>. It replaces the one item and never waits.</li>
+<li>The readers use <code>xQueuePeek</code>. It copies the item without removing it. So any number of tasks can read the same value.</li>
+</ol>
 </div><div><figure>
 <svg viewBox="0 0 680 190" role="img" aria-label="Queue versus mailbox">
   <g font-size="12.5">
-    <text x="10" y="30" font-weight="700">Queue (length 3)</text>
+    <text x="10" y="30" font-weight="700">Queue (3 slots)</text>
     <text x="10" y="46" fill="#4a5058" font-size="11">every value, once</text>
     <rect x="200" y="14" width="56" height="36" fill="#f4f2ee" stroke="#111"/><text x="228" y="37" text-anchor="middle">s3</text>
     <rect x="256" y="14" width="56" height="36" fill="#f4f2ee" stroke="#111"/><text x="284" y="37" text-anchor="middle">s2</text>
-    <rect x="312" y="14" width="56" height="36" fill="#f4f2ee" stroke="#111"/><text x="340" y="37" text-anchor="middle">s1</text>
+    <rect x="312" y="14" width="56" height="36" fill="#fff4ec" stroke="#e8590c" stroke-width="2"/><text x="340" y="37" text-anchor="middle" font-weight="700" fill="#e8590c">s1</text>
     <text x="420" y="29">xQueueReceive → s1</text>
-    <text x="420" y="45" fill="#4a5058" font-size="11">s1 is removed; next receive gets s2</text>
+    <text x="420" y="45" fill="#4a5058" font-size="11">s1 is removed; the next receive gets s2</text>
 
-    <text x="10" y="120" font-weight="700">Mailbox (length 1)</text>
-    <text x="10" y="136" fill="#4a5058" font-size="11">latest value, any number of times</text>
+    <text x="10" y="120" font-weight="700">Mailbox (1 slot)</text>
+    <text x="10" y="136" fill="#4a5058" font-size="11">the latest value, any number of times</text>
     <text x="200" y="100" fill="#4a5058" font-size="11">s1 → s2 → s3: each xQueueOverwrite replaces it</text>
     <rect x="256" y="106" width="56" height="36" fill="#fff" stroke="#2f9e44" stroke-width="2"/><text x="284" y="129" text-anchor="middle" font-weight="700">s3</text>
     <text x="420" y="118">xQueuePeek → s3 (motion)</text>
@@ -45,28 +50,67 @@ xQueuePeek(snap_q, &amp;copy, 0);     // any reader: copy, keep</pre>
     <text x="420" y="152" fill="#4a5058" font-size="11">peek copies without removing</text>
   </g>
   <g fill="none" stroke="#111" stroke-width="1.4"><path d="M368,32 L414,32" marker-end="url(#ah)"/><path d="M312,124 L414,124" marker-end="url(#ah)"/></g>
-  <text x="340" y="182" text-anchor="middle" font-size="11" fill="#4a5058">same xQueueCreate, used two ways</text>
+  <text x="340" y="182" text-anchor="middle" font-size="11" fill="#4a5058">the same xQueueCreate, used in two ways</text>
 </svg>
-<figcaption>Top: a queue delivers every sample once, oldest first. Bottom: a mailbox keeps only the newest sample, and any task can read it as often as it wants.</figcaption>
+<figcaption>Top: a queue hands out every sample once, oldest first. Bottom: a mailbox keeps only the newest sample, and every task can read it as often as it likes.</figcaption>
 </figure></div></div>
 </section>
 
 <section>
-<h2>Why these values</h2>
-<div class="split"><div>
-<div class="why"><b>Why length 1, exactly?</b> <code>xQueueOverwrite</code> is only defined for a queue of length 1: "overwrite" means "replace the one item". With more slots there would be no single latest value to replace.</div>
-<div class="why"><b>How much does a read cost?</b> <code>sizeof(sensor_snapshot_t)</code> = 32 bytes (3 ToF distances, yaw, yaw rate, 2 encoder counts, a timestamp). Copying 32 bytes under the queue's internal lock takes well under a microsecond.</div>
-</div><div>
-<div class="why"><b>And the status mailbox?</b> <code>sizeof(motion_status_t)</code> = 40 bytes: state, progress, target and the 28-byte report of the last move. The app peeks it whenever it needs progress or a result.</div>
-</div></div>
+<h2>The code</h2>
+<pre>/* once, at start-up: one slot for a sensor sample */
+QueueHandle_t snap_q = xQueueCreate(1, sizeof(sensor_snapshot_t));
+
+/* sensor task, 100 times a second: replace the old sample */
+xQueueOverwrite(snap_q, &amp;snap);
+
+/* motion task or app task: copy the newest sample, and leave it there */
+sensor_snapshot_t copy;
+xQueuePeek(snap_q, &amp;copy, 0);</pre>
 </section>
 
 <section>
-<div class="key"><b>To remember.</b> State goes in a mailbox (latest value wins); commands and events go in a queue (every value counts). Mailbox = length-1 queue + <code>xQueueOverwrite</code> + <code>xQueuePeek</code>.</div>
-<div class="anchor"><b>In micro_farr.</b> <code>main/app_ipc.c:5,40,58,66</code>: the snapshot mailbox, read by motion and app. <code>main/app_ipc.c:74,82</code>: the motion status mailbox.</div>
-<details><summary>Deep dive: what a mailbox cannot tell you</summary>
-<p>A peek returns the newest value but not whether it is new <b>since your last read</b>: two peeks 1 ms apart return the same snapshot. That is why the motion task does not poll the mailbox. It waits for a "new sample" signal (page 7), so every control step uses fresh data exactly once.</p>
+<h2>Break it: a mailbox cannot say "new"</h2>
+<p>A peek gives you the newest value. It does not tell you whether that value is <b>new since your last peek</b>. Two peeks 1 ms apart can return the same sample. So a task must not run the control step after every peek: it would run twice on one sample.</p>
+<p>The solution is a pair: an event bit says "new sample", and the mailbox holds it. The motion task sleeps on the bit (page 7) and peeks once per signal.</p>
+<div class="cols">
+<div><div class="ct">Wrong: peek again and again</div>
+<pre>while (1) {
+    xQueuePeek(snap_q, &amp;copy, 0);
+    control(&amp;copy);        /* may run twice on
+                               the same sample */
+}</pre>
+<p class="small">This loop never sleeps either. See page 3.</p>
+</div>
+<div><div class="ct">Right: one peek per signal, as in micro_farr</div>
+<pre>while (1) {
+    wait_for_new_sample();  /* sleeps until the
+                               SENSOR_NEW bit */
+    xQueuePeek(snap_q, &amp;copy, 0);
+    control(&amp;copy);        /* fresh data, once */
+}</pre>
+</div>
+</div>
+</section>
+
+<section>
+<h2>In micro_farr</h2>
+<div class="split even"><div>
+<div class="scroll"><table>
+<tr><th>Value</th><th>Why</th></tr>
+<tr><td><b>Two mailboxes: sensor sample and motion status</b></td><td>Both are state. A reader wants the newest version, not every version.</td></tr>
+<tr><td><b>A sensor sample is 32 bytes</b></td><td>Three distances, yaw, yaw rate, two encoder counts and a timestamp. Copying it takes well under a microsecond.</td></tr>
+<tr><td><b>A motion status is 40 bytes</b></td><td>State, progress, target, and the 28-byte report of the last move. The app peeks it when it needs progress or a result.</td></tr>
+<tr><td><b>The length is exactly 1</b></td><td><code>xQueueOverwrite</code> only works on a queue of length 1. "Overwrite" means "replace the one item".</td></tr>
+</table></div>
+</div><div>
+<div class="anchor"><b>Where to look.</b> <code>main/app_ipc.c:40,58,66</code>: the sensor mailbox (create, overwrite, peek). <code>main/app_ipc.c:42,74,82</code>: the status mailbox. <code>main/tasks/motion/motion_task.c:424-432</code>: the motion task waits for the signal, then peeks.</div>
+<div class="key"><b>To remember.</b> State goes in a mailbox: the newest value wins. Commands go in a queue: every value counts. A mailbox = a queue of length 1 + <code>xQueueOverwrite</code> + <code>xQueuePeek</code>.</div>
+<details><summary>Going further</summary>
+<p><b>Why not a queue of 3 slots for the samples?</b> The reader would always be two samples behind at best, 20 ms at 100 Hz. For a control loop, old samples are not worth keeping.</p>
+<p><b>Many readers, one writer.</b> Any task may peek a mailbox. Keep a single task that overwrites it, so that a reader always knows where the value comes from.</p>
 </details>
+</div></div>
 </section>
 <div class="pn" id="pn"></div>
 </main>

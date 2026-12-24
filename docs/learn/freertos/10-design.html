@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>10. Designing a system · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
+<title>10. Design · FreeRTOS, the Hard Way</title><link rel="stylesheet" href="assets/course.css"></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
 <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
@@ -8,26 +8,27 @@
 </defs></svg>
 <main>
 <p class="sub" style="margin:0 0 4px">FreeRTOS, the Hard Way · 10 / 11</p>
-<h1>10. Designing a system <span class="sl">docs/architecture.md</span></h1>
-<p class="lead">How micro_farr ended up with three tasks, and how to do the same for any project.</p>
+<h1>10. Design <span class="sl">docs/architecture.md</span></h1>
+<p class="lead">How do you split a project into tasks? In six steps. They are the steps that produced the three tasks of micro_farr.</p>
 <nav id="nav"></nav>
 
 <section>
-<h2>The method</h2>
-<div class="split"><div>
+<h2>The idea: six steps</h2>
 <ol>
-<li><b>List the jobs</b> with their period and deadline.</li>
-<li><b>Group</b> jobs that share data and period into one task; split jobs with different deadlines.</li>
-<li><b>Priority follows the deadline</b>: the shortest deadline gets the highest priority (deadline-monotonic ordering).</li>
-<li><b>One channel per data flow</b>: command → queue, state → mailbox, "it happened" → event bit.</li>
-<li><b>One owner per resource</b>: motors → motion task; OLED, buttons, flash → app task.</li>
-<li><b>Size and place</b>: measure stack high-water marks; pin the time-critical tasks to their own core.</li>
+<li><b>List the jobs.</b> For each job, write how often it runs and when it must be finished.</li>
+<li><b>Group the jobs into tasks.</b> Jobs with the same timing can share one task. Jobs with very different timing get a task each.</li>
+<li><b>Give the shortest deadline the highest priority.</b> The most urgent job must never wait for a slower one.</li>
+<li><b>Pick one channel for each data flow.</b> Commands go in a queue. State goes in a mailbox. "It happened" goes in an event bit.</li>
+<li><b>Give every resource one owner.</b> The motors belong to the motion task. The screen, the buttons and the flash belong to the app task.</li>
+<li><b>Check the sizes and the cores.</b> Measure the stacks (page 2). Put the time-critical tasks on their own core (page 9).</li>
 </ol>
+<div class="split"><div>
+<h3>Steps 1 to 3 for micro_farr</h3>
 <div class="scroll"><table>
-<tr><th>Job</th><th>Period</th><th>Deadline</th><th>Task</th></tr>
-<tr><td>Read ToF, gyro, encoders</td><td>10 ms</td><td>10 ms</td><td>sensor · prio 9 · core 1</td></tr>
-<tr><td>Profile → steering → wheel PI → motors</td><td>every sample</td><td>before the next sample</td><td>motion · prio 10 · core 1</td></tr>
-<tr><td>Menu, buttons, OLED, maze, path, flash</td><td>50 ms UI poll</td><td>human (~100 ms)</td><td>app · prio 3 · core 0</td></tr>
+<tr><th>Job</th><th>How often</th><th>Must finish within</th><th>Task</th></tr>
+<tr><td>Read the distance sensors, the gyro and the encoders</td><td>every 10 ms</td><td>before the next sample</td><td>sensor · prio 9 · core 1</td></tr>
+<tr><td>Profile → steering → wheel PI → motors</td><td>after each sample</td><td>before the next sample</td><td>motion · prio 10 · core 1</td></tr>
+<tr><td>Menu, buttons, screen, maze, path, flash</td><td>every 50 ms</td><td>about 100 ms, a human glance</td><td>app · prio 3 · core 0</td></tr>
 </table></div>
 </div><div><figure>
 <svg viewBox="0 0 700 300" role="img" aria-label="micro_farr tasks and IPC channels">
@@ -59,24 +60,46 @@
   </g>
   <text x="250" y="160" font-size="10.5" fill="#4a5058" text-anchor="end">walls (peek)</text>
 </svg>
-<figcaption>Data flows left to right on top (sensors → motion → motors). The app commands the motion task through the queue and learns the outcome through the status mailbox and event bits. The dashed arrow is the app peeking the snapshot to read walls.</figcaption>
+<figcaption>The result of the six steps: three tasks, and the channels between them. Each white box is a channel from pages 5 to 7.</figcaption>
 </figure></div></div>
 </section>
 
 <section>
-<h2>Why these choices</h2>
-<div class="split"><div>
-<div class="why"><b>Why three tasks, not four?</b> A separate UI task was considered. It would add two more channels, and every FSM state would be split across two tasks, to drive a screen nobody reads while the robot moves. Only one FSM state is active at a time, so the app task draws its own screen.</div>
-<div class="why"><b>Why is motion above sensor, when the sensor comes first?</b> Deadline ordering ties them (same 10 ms). The tie is broken by the data flow: motion must react the instant a sample is published, before the sensor task finishes its loop.</div>
-</div><div>
-<div class="why"><b>Why does the app poll buttons every 50 ms?</b> <code>UI_POLL_MS = 50</code>: a human button press lasts about 100 ms or more, so polling every 50 ms never misses one, and the app spends almost all of its time blocked in <code>vTaskDelay</code>.</div>
-<div class="why"><b>Why one event group for everything?</b> Four bits in one word, one object to create and inspect. The bits never collide because each has one setter.</div>
-</div></div>
+<h2>Break it: a fourth task for the screen</h2>
+<p>During the design of micro_farr, a split into four tasks was considered. The fourth task would have handled only the screen and the buttons. It was rejected:</p>
+<ul class="pts">
+<li>Two more channels: button presses going in, screen text going out.</li>
+<li>Every state of the robot split across two tasks, so each change had to be made twice.</li>
+<li>All that for a screen that nobody reads while the robot is driving.</li>
+</ul>
+<p>A single big loop was rejected too: it loses the fixed-rate control loop on its own core.</p>
+<div class="key"><b>Rule of thumb.</b> A new task must earn its place. It needs its own timing, or its own blocking point. Otherwise the work stays in an existing task.</div>
 </section>
 
 <section>
-<div class="key"><b>To remember.</b> Tasks follow deadlines; channels follow data. Commands → queue, state → mailbox, "it happened" → event bit. One owner per resource.</div>
-<div class="anchor"><b>In micro_farr.</b> <code>docs/architecture.md</code>: the same design with the hardware, FSM and control-cascade diagrams. <code>main/app_ipc.h</code>: every channel in one header.</div>
+<h2>In micro_farr</h2>
+<div class="split even"><div>
+<div class="scroll"><table>
+<tr><th>Choice</th><th>Why</th></tr>
+<tr><td><b>Three tasks, not four</b></td><td>Only one robot state is active at a time. The active state draws its own screen, so no screen task is needed.</td></tr>
+<tr><td><b>motion above sensor</b>, although the sensor runs first</td><td>They have the same deadline. The tie goes to the consumer: motion must react the instant a sample is published.</td></tr>
+<tr><td><b>Buttons read every 50 ms</b><br><code>UI_POLL_MS</code></td><td>A button press lasts about 100 ms. Reading every 50 ms never misses one, and the app task sleeps in between.</td></tr>
+<tr><td><b>One event group for everything</b></td><td>Four bits in one integer, one object to create. No collision, because each bit has one task that sets it.</td></tr>
+</table></div>
+</div><div>
+<div class="anchor"><b>Where to look.</b> <code>docs/architecture.md</code>: the same design, with diagrams for the hardware, the robot states and the control loop. <code>main/app_ipc.h</code>: every channel in one header.</div>
+<div class="key"><b>To remember.</b> Tasks follow deadlines. Channels follow data: commands → queue, state → mailbox, "it happened" → event bit. One owner per resource.</div>
+<details><summary>Checklist for your own project</summary>
+<ul class="pts">
+<li>Does every task block in every pass of its loop? (page 3)</li>
+<li>Does every periodic loop use <code>vTaskDelayUntil</code>? (page 4)</li>
+<li>Is every value that two tasks touch passed by copy, or owned by one task? (pages 5 and 8)</li>
+<li>Are the result bits cleared before each wait? (page 7)</li>
+<li>Does anything slow share a core with the control loop? (page 9)</li>
+<li>Does anything write to flash at a moment when timing matters? (page 9)</li>
+</ul>
+</details>
+</div></div>
 </section>
 <div class="pn" id="pn"></div>
 </main>
