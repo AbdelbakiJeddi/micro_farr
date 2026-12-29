@@ -101,7 +101,7 @@ SIM.starve = ({ ctrl }) => {
     cap: run.map((x, t) => [DO[x], ...nt[t]].join(' · ')),
     value: samples,
     summary: ctrl === 'busy'
-      ? `Samples read: <span class="ko">0</span>. Idle never runs: the task watchdog fires after 5 s.`
+      ? `Samples read: <span class="ko">0</span>. Idle never runs: after 5 s the task watchdog prints its message.`
       : `Samples read: <span class="ok">${samples}</span>. The CPU is idle ${run.filter(x => x === 'idle').length} of ${H} ms.` };
 };
 

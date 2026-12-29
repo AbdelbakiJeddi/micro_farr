@@ -60,7 +60,7 @@
 <li><b>Blocking.</b> It sleeps until the sensor signals. While it sleeps, the sensor task runs.</li>
 <li><b>Polling.</b> It checks a flag in a tight loop: <code>while (!new_sample) {}</code>. It stays Running, so the sensor task never runs, so the flag is never set. The control task is waiting for something that it itself prevents.</li>
 </ul>
-<p>The idle task never runs either. After 5 s the ESP-IDF task watchdog restarts the chip.</p>
+<p>The idle task never runs either. After 5 s the task watchdog prints <code>Task watchdog got triggered</code> and names the stuck task. It restarts the chip only if <code>CONFIG_ESP_TASK_WDT_PANIC</code> is switched on, and that is off by default.</p>
 <p class="small">The timeline uses small priority numbers. micro_farr has the same pair on one core: motion (10) waits for sensor (9). That is why motion blocks on the SENSOR_NEW bit instead of polling a flag (page 7).</p>
 <div class="legend" aria-label="Timeline colours"><span><i style="background:#343a40"></i>running</span><span><i style="background:#e4e1da"></i>waiting, not running</span><span><i style="background:#e8590c"></i>problem</span><span><i style="background:#2f9e44"></i>good, on time</span></div>
 </div><div><div id="tl-starve"></div></div></div>
@@ -72,7 +72,7 @@
 <div class="scroll"><table>
 <tr><th>Value</th><th>Why</th></tr>
 <tr><td><b>Tick: 1000 Hz</b><br><code>CONFIG_FREERTOS_HZ=1000</code></td><td>Every delay and every timeout is a whole number of ticks. At 1000 Hz a tick is 1 ms, fine enough for the 10 ms sample period and the 50 ms sensor-lost timeout. With the ESP-IDF default of 100 Hz, a 5 ms delay would become 0.</td></tr>
-<tr><td><b>Task watchdog: 5 s</b></td><td>It restarts the chip if an idle task does not run for 5 s. That is long enough for slow start-up work such as the 2 s IMU calibration, and short enough to catch a task stuck in a loop.</td></tr>
+<tr><td><b>Task watchdog: 5 s</b></td><td>It checks that each idle task runs at least every 5 s. If not, it prints <code>Task watchdog got triggered</code> with the name of the stuck task. It restarts the chip only with <code>CONFIG_ESP_TASK_WDT_PANIC</code>, which is off by default. Five seconds is long enough for slow start-up work such as the 2 s IMU calibration, and short enough to catch a task stuck in a loop.</td></tr>
 <tr><td><b>motion (10) above sensor (9)</b></td><td>Both are on core 1. The sensor publishes a sample and signals. Because motion is more urgent, it starts at once, without waiting for the sensor task to reach its sleep.</td></tr>
 <tr><td><b>No two tasks share a priority</b></td><td>So rule 3, taking turns, never happens in this firmware.</td></tr>
 </table></div>
