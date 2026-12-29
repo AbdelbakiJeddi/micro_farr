@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1400" height="600" viewBox="0 0 1400 600" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif">
+<defs>
+<style>symbol{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}</style>
+<filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1f2937" flood-opacity="0.12"/></filter>
+<symbol id="i-sensor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><path d="M8.4 8.4a5.1 5.1 0 0 1 7.2 0M15.6 15.6a5.1 5.1 0 0 1-7.2 0M5.5 5.5a9.2 9.2 0 0 1 13 0M18.5 18.5a9.2 9.2 0 0 1-13 0"/></symbol><symbol id="i-motion" viewBox="0 0 24 24"><path d="M4.5 17.5a7.5 7.5 0 1 1 15 0"/><path d="M12 17.5l4.3-6.4"/><circle cx="12" cy="17.5" r="1.6" fill="currentColor" stroke="none"/></symbol><symbol id="i-drivers" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 7V4M14 7V4M10 20v-3M14 20v-3M7 10H4M7 14H4M20 10h-3M20 14h-3"/></symbol><symbol id="i-motors" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/><path d="M12 4.5v5.3M12 14.2v5.3M4.5 12h5.3M14.2 12h5.3"/></symbol><symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="6" rx="1.5"/><rect x="13" y="4" width="7" height="6" rx="1.5"/><rect x="4" y="14" width="7" height="6" rx="1.5"/><rect x="13" y="14" width="7" height="6" rx="1.5"/></symbol><symbol id="i-oled" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 20h6M12 17v3"/></symbol><symbol id="i-ipc" viewBox="0 0 24 24"><path d="M4 9h13M14 5.5 17.5 9 14 12.5M20 15H7M10 11.5 6.5 15 10 18.5"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 5h11l-2.2 3.2L17 11.5H6"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.8v5.4c0 4.6-3 7.9-7 9.8-4-1.9-7-5.2-7-9.8V5.8z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol><symbol id="i-cycle" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></symbol><symbol id="i-table" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M10 10v9"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 8h11M15 4.5 18.5 8 15 11.5M17 16H6M9 12.5 5.5 16 9 19.5"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 12h14M5 7h14M5 17h14"/></symbol><symbol id="i-state" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h7M6 8.5v7M18 8.5v7"/></symbol>
+<marker id="ah-1c7ed6" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1c7ed6"/></marker><marker id="ah-e4e1da" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e4e1da"/></marker><marker id="ah-e8590c" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
+</defs>
+<rect width="1400" height="600" fill="#ffffff"/>
+<rect x="28" y="30" width="5" height="28" rx="2.5" fill="#e8590c"/>
+<text x="46" y="52" font-size="26" font-weight="bold" fill="#111111" text-anchor="start">What runs when</text>
+<text x="46" y="78" font-size="14" fill="#c92a2a" text-anchor="start">Illustrative timings, not measured on the robot. The picture shows the order of events, not exact durations.</text>
+<text x="40" y="112" font-size="12" fill="#4a5058" text-anchor="start">time in ms</text>
+<line x1="260" y1="120" x2="260" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="260" y="112" font-size="12" fill="#4a5058" text-anchor="middle">0</text>
+<line x1="360" y1="120" x2="360" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="360" y="112" font-size="12" fill="#4a5058" text-anchor="middle">2</text>
+<line x1="460" y1="120" x2="460" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="460" y="112" font-size="12" fill="#4a5058" text-anchor="middle">4</text>
+<line x1="560" y1="120" x2="560" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="560" y="112" font-size="12" fill="#4a5058" text-anchor="middle">6</text>
+<line x1="660" y1="120" x2="660" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="660" y="112" font-size="12" fill="#4a5058" text-anchor="middle">8</text>
+<line x1="760" y1="120" x2="760" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="760" y="112" font-size="12" fill="#4a5058" text-anchor="middle">10</text>
+<line x1="860" y1="120" x2="860" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="860" y="112" font-size="12" fill="#4a5058" text-anchor="middle">12</text>
+<line x1="960" y1="120" x2="960" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="960" y="112" font-size="12" fill="#4a5058" text-anchor="middle">14</text>
+<line x1="1060" y1="120" x2="1060" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1060" y="112" font-size="12" fill="#4a5058" text-anchor="middle">16</text>
+<line x1="1160" y1="120" x2="1160" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1160" y="112" font-size="12" fill="#4a5058" text-anchor="middle">18</text>
+<line x1="1260" y1="120" x2="1260" y2="476" stroke="#f1f1ee" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1260" y="112" font-size="12" fill="#4a5058" text-anchor="middle">20</text>
+<rect x="40" y="124" width="1320" height="210" rx="14" fill="#e7f1fc" stroke="#1c7ed6" stroke-width="1.5"/>
+<text x="60" y="146" font-size="13" font-weight="bold" fill="#1c7ed6" text-anchor="start">CORE 1</text>
+<text x="117.9" y="146" font-size="13" fill="#1c7ed6" text-anchor="start">the control loop, every 10 ms</text>
+<rect x="262" y="156" width="996" height="40" rx="6" fill="#ffffff"/>
+<text x="60" y="181" font-size="13" font-weight="bold" fill="#111111" text-anchor="start">sensor</text>
+<text x="117.9" y="181" font-size="12" fill="#868e96" text-anchor="start">priority 9</text>
+<rect x="262" y="206" width="996" height="40" rx="6" fill="#ffffff"/>
+<text x="60" y="231" font-size="13" font-weight="bold" fill="#111111" text-anchor="start">motion</text>
+<text x="117.9" y="231" font-size="12" fill="#868e96" text-anchor="start">priority 10</text>
+<rect x="262" y="256" width="996" height="40" rx="6" fill="#ffffff"/>
+<text x="60" y="281" font-size="13" font-weight="bold" fill="#111111" text-anchor="start">nothing to do</text>
+<text x="176.2" y="281" font-size="12" fill="#868e96" text-anchor="start">idle</text>
+<line x1="460" y1="124" x2="460" y2="334" stroke="#c92a2a" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4"/>
+<rect x="260" y="156" width="200" height="40" rx="6" fill="#1c7ed6"/>
+<text x="360" y="181" font-size="12.5" fill="#ffffff" text-anchor="middle">reads the sensors</text>
+<rect x="535" y="156" width="25" height="40" rx="6" fill="#a5d8ff"/>
+<text x="570" y="181" font-size="12" fill="#4a5058" text-anchor="start">sensor finishes</text>
+<rect x="460" y="206" width="75" height="40" rx="6" fill="#1864ab"/>
+<text x="497.5" y="231" font-size="12" fill="#ffffff" text-anchor="middle">one step</text>
+<rect x="560" y="256" width="200" height="40" rx="6" fill="#ffffff" stroke="#e4e1da" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="660" y="281" font-size="12.5" fill="#4a5058" text-anchor="middle">the core rests</text>
+<text x="470" y="146" font-size="12.5" font-weight="bold" fill="#c92a2a" text-anchor="start">snapshot published: motion takes over</text>
+<line x1="960" y1="124" x2="960" y2="334" stroke="#c92a2a" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4"/>
+<rect x="760" y="156" width="200" height="40" rx="6" fill="#1c7ed6"/>
+<text x="860" y="181" font-size="12.5" fill="#ffffff" text-anchor="middle">reads the sensors</text>
+<rect x="1035" y="156" width="25" height="40" rx="6" fill="#a5d8ff"/>
+<rect x="960" y="206" width="75" height="40" rx="6" fill="#1864ab"/>
+<text x="997.5" y="231" font-size="12" fill="#ffffff" text-anchor="middle">one step</text>
+<rect x="1060" y="256" width="200" height="40" rx="6" fill="#ffffff" stroke="#e4e1da" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1160" y="281" font-size="12.5" fill="#4a5058" text-anchor="middle">the core rests</text>
+<text x="970" y="146" font-size="12.5" font-weight="bold" fill="#c92a2a" text-anchor="start">the same, 10 ms later</text>
+<rect x="40" y="350" width="1320" height="126" rx="14" fill="#fff4ec" stroke="#e8590c" stroke-width="1.5"/>
+<text x="60" y="372" font-size="13" font-weight="bold" fill="#e8590c" text-anchor="start">CORE 0</text>
+<text x="117.9" y="372" font-size="13" fill="#e8590c" text-anchor="start">decisions and display, at their own pace</text>
+<rect x="262" y="382" width="996" height="36" rx="6" fill="#ffffff"/>
+<text x="60" y="405" font-size="13" font-weight="bold" fill="#111111" text-anchor="start">app</text>
+<text x="93" y="405" font-size="12" fill="#868e96" text-anchor="start">draws the screen, polls the buttons</text>
+<rect x="262" y="426" width="996" height="36" rx="6" fill="#ffffff"/>
+<text x="60" y="449" font-size="13" font-weight="bold" fill="#111111" text-anchor="start">other tasks</text>
+<text x="159.5" y="449" font-size="12" fill="#868e96" text-anchor="start">from ESP-IDF</text>
+<rect x="310" y="382" width="75" height="36" rx="6" fill="#e8590c"/>
+<rect x="575" y="382" width="85" height="36" rx="6" fill="#e8590c"/>
+<rect x="860" y="382" width="50" height="36" rx="6" fill="#e8590c"/>
+<rect x="1110" y="382" width="75" height="36" rx="6" fill="#e8590c"/>
+<rect x="400" y="426" width="40" height="36" rx="6" fill="#ced4da"/>
+<rect x="970" y="426" width="60" height="36" rx="6" fill="#ced4da"/>
+<rect x="1200" y="426" width="40" height="36" rx="6" fill="#ced4da"/>
+<text x="40" y="510" font-size="13.5" font-weight="bold" fill="#111111" text-anchor="start">How to read it</text>
+<text x="40" y="532" font-size="13" fill="#4a5058" text-anchor="start">Each dark bar is a task that has the core. On core 1 they follow one another: sensor reads, motion takes over, the core rests.</text>
+<text x="40" y="552" font-size="13" fill="#4a5058" text-anchor="start">The app works on core 0 at its own pace. It does not take time away from the control loop, which runs on the other core.</text>
+<text x="40" y="572" font-size="13" fill="#4a5058" text-anchor="start">Real numbers come from vTaskGetRunTimeStats() or from a trace recorded with SEGGER SystemView.</text>
+</svg>
